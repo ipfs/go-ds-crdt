@@ -162,11 +162,13 @@ func (hh *heads) Replace(ctx context.Context, old Head, new Head) error {
 		hh.cache[new.Cid] = new.HeadValue
 	}
 
-	err = hh.delete(ctx, store, old)
-	if err != nil {
-		return err
+	if !old.Cid.Equals(new.Cid) || old.DAGName != new.DAGName {
+		err = hh.delete(ctx, store, old)
+		if err != nil {
+			return err
+		}
 	}
-	if !batching {
+	if !batching && !old.Cid.Equals(new.Cid) {
 		delete(hh.cache, old.Cid)
 	}
 
@@ -175,7 +177,9 @@ func (hh *heads) Replace(ctx context.Context, old Head, new Head) error {
 		if err != nil {
 			return err
 		}
-		delete(hh.cache, old.Cid)
+		if !old.Cid.Equals(new.Cid) {
+			delete(hh.cache, old.Cid)
+		}
 		hh.cache[new.Cid] = new.HeadValue
 	}
 	return nil

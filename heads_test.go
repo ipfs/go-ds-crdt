@@ -280,3 +280,111 @@ func assertHeads(t *testing.T, hh *heads, headsMap map[cid.Cid]Head) {
 		}
 	}
 }
+
+type nonBatchingDatastore struct {
+	ds.Datastore
+}
+
+func TestHeadsReplaceSameCid(t *testing.T) {
+	ctx := context.Background()
+	c := newCID(t)
+
+	t.Run("batching same key", func(t *testing.T) {
+		store := dssync.MutexWrap(ds.NewMapDatastore())
+		hh, err := newHeads(ctx, store, headsTestNS, headsTestDagsNS, &testLogger{
+			name: t.Name(),
+			l:    DefaultOptions().Logger,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		oldHead := Head{Cid: c, HeadValue: HeadValue{Height: 1, DAGName: "dag1"}}
+		newHead := Head{Cid: c, HeadValue: HeadValue{Height: 2, DAGName: "dag1"}}
+		if err := hh.Add(ctx, oldHead); err != nil {
+			t.Fatal(err)
+		}
+		if err := hh.Replace(ctx, oldHead, newHead); err != nil {
+			t.Fatal(err)
+		}
+
+		got, ok := hh.Get(ctx, c)
+		if !ok || got.Height != 2 || got.DAGName != "dag1" {
+			t.Fatalf("cache mismatch after Replace: got=%+v ok=%v", got, ok)
+		}
+
+		reloaded, err := newHeads(ctx, store, headsTestNS, headsTestDagsNS, &testLogger{
+			name: t.Name(),
+			l:    DefaultOptions().Logger,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok = reloaded.Get(ctx, c)
+		if !ok || got.Height != 2 || got.DAGName != "dag1" {
+			t.Fatalf("datastore mismatch after Replace: got=%+v ok=%v", got, ok)
+		}
+	})
+
+	t.Run("non-batching same key", func(t *testing.T) {
+		store := nonBatchingDatastore{Datastore: dssync.MutexWrap(ds.NewMapDatastore())}
+		hh, err := newHeads(ctx, store, headsTestNS, headsTestDagsNS, &testLogger{
+			name: t.Name(),
+			l:    DefaultOptions().Logger,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		oldHead := Head{Cid: c, HeadValue: HeadValue{Height: 1, DAGName: "dag1"}}
+		newHead := Head{Cid: c, HeadValue: HeadValue{Height: 2, DAGName: "dag1"}}
+		if err := hh.Add(ctx, oldHead); err != nil {
+			t.Fatal(err)
+		}
+		if err := hh.Replace(ctx, oldHead, newHead); err != nil {
+			t.Fatal(err)
+		}
+
+		got, ok := hh.Get(ctx, c)
+		if !ok || got.Height != 2 || got.DAGName != "dag1" {
+			t.Fatalf("cache mismatch after Replace: got=%+v ok=%v", got, ok)
+		}
+
+		reloaded, err := newHeads(ctx, store, headsTestNS, headsTestDagsNS, &testLogger{
+			name: t.Name(),
+			l:    DefaultOptions().Logger,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok = reloaded.Get(ctx, c)
+		if !ok || got.Height != 2 || got.DAGName != "dag1" {
+			t.Fatalf("datastore mismatch after Replace: got=%+v ok=%v", got, ok)
+		}
+	})
+
+	t.Run("non-batching same cid different dag", func(t *testing.T) {
+		store := nonBatchingDatastore{Datastore: dssync.MutexWrap(ds.NewMapDatastore())}
+		hh, err := newHeads(ctx, store, headsTestNS, headsTestDagsNS, &testLogger{
+			name: t.Name(),
+			l:    DefaultOptions().Logger,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		oldHead := Head{Cid: c, HeadValue: HeadValue{Height: 1, DAGName: "dag1"}}
+		newHead := Head{Cid: c, HeadValue: HeadValue{Height: 2, DAGName: "dag2"}}
+		if err := hh.Add(ctx, oldHead); err != nil {
+			t.Fatal(err)
+		}
+		if err := hh.Replace(ctx, oldHead, newHead); err != nil {
+			t.Fatal(err)
+		}
+
+		got, ok := hh.Get(ctx, c)
+		if !ok || got.Height != 2 || got.DAGName != "dag2" {
+			t.Fatalf("cache mismatch after Replace: got=%+v ok=%v", got, ok)
+		}
+	})
+}
